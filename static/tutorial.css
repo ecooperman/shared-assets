@@ -1,0 +1,310 @@
+/* Tutorials (tutorial.js): the menu of small tutorials, and a theme for Driver.js's caption box and dim layer. Colours are the shared
+   tokens only (see theme.css), so both follow Light / Dark. Nothing here touches a page that does not load tutorial.js. */
+
+/* --- the menu ------------------------------------------------------------------ */
+
+.tour-menu {
+  width: 480px;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 20px 20px 16px;
+}
+
+.tour-menu h2 {
+  margin: 0 28px 4px 0;
+  font-size: 1.2rem;
+}
+
+.tour-intro {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.tour-group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tour-progress {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tour-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tour-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.tour-row + .tour-row {
+  border-top: 1px solid var(--border);
+}
+
+.tour-row.is-locked .tour-text,
+.tour-row.is-locked .tour-mark {
+  opacity: 0.55;
+}
+
+/* The round marker in front of a row: empty ring (not done), the series number, or a checkmark (done). */
+.tour-mark {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tour-mark.is-done {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.tour-mark .btn-icon {
+  vertical-align: 0;
+}
+
+.tour-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tour-title {
+  font-size: 0.95rem;
+}
+
+.tour-summary,
+.tour-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.tour-note {
+  color: var(--warning);
+}
+
+.tour-start {
+  flex: 0 0 auto;
+}
+
+.tour-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+@media (max-width: 520px) {
+  .tour-menu {
+    padding: 16px 14px 14px;
+  }
+
+  .tour-row {
+    gap: 10px;
+    padding: 10px;
+  }
+}
+
+/* --- the caption box (Driver.js's popover) ------------------------------------------
+   Driver's own stylesheet loads after this one, so every rule here carries .tour-popover to win on specificity. */
+
+.driver-popover.tour-popover {
+  --driver-popover-font-family: inherit;
+  width: min(340px, calc(100vw - 24px));
+  min-width: 0;
+  max-width: none;
+  padding: 14px 16px;
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-family: inherit;
+}
+
+.tour-popover .driver-popover-title {
+  margin: 0;
+  padding-right: 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tour-popover .driver-popover-description {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.tour-popover .tour-caption {
+  margin: 0;
+}
+
+.tour-popover .tour-hint,
+.tour-popover .tour-skipped {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.tour-popover .tour-hint {
+  color: var(--muted);
+}
+
+.tour-popover .tour-skipped {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.tour-popover .driver-popover-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tour-popover .driver-popover-progress-text {
+  flex: 1 0 100%;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.tour-popover .driver-popover-navigation-btns {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.tour-popover .driver-popover-navigation-btns button + button {
+  margin-inline-start: 0;
+}
+
+.tour-popover .driver-popover-footer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.tour-popover .driver-popover-footer-btn:hover,
+.tour-popover .driver-popover-footer-btn:focus-visible {
+  background-color: var(--hover);
+}
+
+.tour-popover .driver-popover-footer-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tour-popover .driver-popover-next-btn {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.tour-popover .driver-popover-next-btn:hover,
+.tour-popover .driver-popover-next-btn:focus-visible {
+  background-color: var(--accent);
+  filter: brightness(1.08);
+}
+
+.tour-popover .tour-skip {
+  margin-right: auto;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--muted);
+}
+
+.tour-popover .btn-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* The little arrow pointing at the highlighted thing: the box's colour on the side that touches it. */
+.tour-popover .driver-popover-arrow {
+  border-color: var(--surface);
+}
+
+.tour-popover .driver-popover-arrow-side-left {
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  border-right-color: transparent;
+}
+
+.tour-popover .driver-popover-arrow-side-right {
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+}
+
+.tour-popover .driver-popover-arrow-side-top {
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+
+.tour-popover .driver-popover-arrow-side-bottom {
+  border-top-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+
+.tour-popover .driver-popover-arrow-side-over,
+.tour-popover .driver-popover-arrow-side-center,
+.tour-popover .driver-popover-arrow-none {
+  display: none;
+}
+
+/* "Nothing is saved during a tutorial" shake, in the theme's warning colour. */
+.driver-popover.tour-popover.driver-popover-nudge {
+  --driver-nudge-color: var(--warning);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .driver-fade .driver-overlay,
+  .driver-fade .driver-popover {
+    animation: none;
+  }
+}

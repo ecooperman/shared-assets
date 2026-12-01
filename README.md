@@ -3,13 +3,15 @@
 Not an app - the shared look-and-feel host for every app under
 `evancooperman.com`. Deployed like every other app in the fleet (systemd
 unit + cloudflared ingress entry, see the root `DEPLOYMENT.md`), but it has
-no database and does nothing but serve three static files:
+no database and does nothing but serve static files:
 
 | File | What it is |
 |---|---|
 | `static/theme.css` | Design tokens (`:root` colors/spacing) and shared component styles - accordion cards, add-toggle forms, message toasts, `.app-nav`, buttons, forms, modals, multiselect dropdowns. |
 | `static/theme.js` | Shared DOM/fetch/date/UI helpers, exposed as `window.Global` (see table below). |
 | `static/icons.js` | Shared inline-SVG icon registry (`ICONS` + `applyIcons()`) for `<span data-icon="name">` elements. |
+| `static/tutorial.js` + `static/tutorial.css` | The tutorial layer (`window.Tutorials`): a menu of small tutorials and a runner that points at the real page. **Opt-in per page** (see "Tutorials" below); a page that does not load them is unaffected. |
+| `static/vendor/driver/` | Driver.js 1.14.0 (MIT), vendored, which `tutorial.js` loads on first use. |
 
 `window.Global`'s full surface:
 
@@ -35,6 +37,52 @@ theme.js also wires two **global, automatic** behaviors that need no per-app set
 
 **Before adding a new function here**, check for a same-named function already local to an app - a name collision with *different* behavior is a real risk, not just a rename. Confirmed one during this pass: time-management's own `toISODate(date)` takes a `Date` object and formats it to a string (calendar-grid logic) - the *opposite* direction of `Global.toISODate(isoString)` above, which slices an ISO string. Left local, not shared, specifically because of that collision.
 
+## Tutorials (opt-in; built as a proof of concept on Sales, 2026-12-01)
+
+A page adds the layer with two tags, after `theme.js`/`icons.js`: `tutorial.css` in `<head>` and `tutorial.js` at the end (`{{ shared_asset('tutorial.css') }}`
+/ `{{ shared_asset('tutorial.js') }}`). Nothing else changes for the page. The app then registers its scripts, as plain data, and puts a
+"Tutorials" entry in its nav (`{ icon: "help", label: "Tutorials", onclick: () => Tutorials.openMenu() }`). Sales' `static/tutorials.js` is the
+reference. `window.Tutorials`:
+
+| Call | What it does |
+|---|---|
+| `Tutorials.register(scripts)` | Adds scripts (see the shape below). Registering the same `id` again replaces it. |
+| `Tutorials.openMenu()` | Opens the menu. Free-standing tutorials are a plain list; a `series` is a numbered group with "n of m done", and a later one is greyed with "Do X first" until the earlier ones are finished. A tutorial whose `needs.check()` fails is greyed with "Needs ... first". Finished ones carry a checkmark and say "Again". "Reset checkmarks" forgets them. |
+| `Tutorials.run(id)` | Starts one (what a row's Start does). Resolves `false` if it was refused (locked, needs something) or could not load. |
+| `Tutorials.stop()` / `closeMenu()` / `isDone(id)` / `resetProgress()` / `list()` | As named. |
+
+A script: `{id, title, summary, series?, position?, needs?: {label, check}, before?, after?, steps: [...]}`. A step:
+`{target, text, advanceOn?: "click"|"input"|"next", title?, before?, lookOnly?, missing?, side?}`. The header comment of `tutorial.js` explains each field.
+
+- **Selectors are `data-tour` attributes** (`target: '[data-tour="add-item"]'`), never styling classes, so a restyle does not break a tutorial. Each app should have
+  a test that every target exists in its page (Sales' `tests/test_tutorials.py` is the pattern).
+- **A step whose target is not on the page (or not visible) is skipped**, and the next caption starts with a one-line reason (the step's `missing`, or a default). Next, Back and
+  Skip are always there; Escape and the arrow keys work.
+- **A tutorial never saves anything.** While one runs, form submits are stopped, and a click, key press or change on anything but the highlighted thing and the caption box is
+  stopped before the page sees it (the dim layer alone does not stop a key press). A step that sits in front of a saving button is `lookOnly` (nothing in it can be pressed)
+  and its `text` says what pressing it would do. `after({completed})` puts the page back (close a form, empty a box).
+- **Finished state** is in `localStorage` (`brassworks-tutorials-done`, `{id: time}`), per browser, with an in-memory fallback if storage is blocked. Not synced across devices.
+- **Driver.js is loaded the first time a tutorial starts** (not with the page), from `vendor/driver/` on this host with `?v=1.14.0`, behind `Global.withLoading`.
+  Its caption box and dim layer are themed in `tutorial.css` with the shared tokens only.
+- Driver's own buttons and the Skip button get their icons through `data-btn-icon` + `Global.iconifyButtons`, like every other button.
+
+### Vendored Driver.js
+
+| | |
+|---|---|
+| Version | **1.14.0** (npm `driver.js`, published 2026-11-13; the latest stable when vendored, 2026-12-01). Pinned: change it only on purpose, and bump `DRIVER_VERSION` in `tutorial.js` with it. |
+| Licence | MIT, (c) Kamran Ahmed. `static/vendor/driver/LICENSE` is the package's own file, kept with the code. |
+| Files | `driver.js` = the package's `dist/driver.js.iife.js` (renamed; exposes `window.driver.js.driver`), `driver.css` = `dist/driver.css`, `LICENSE`. |
+| Source | `https://cdn.jsdelivr.net/npm/driver.js@1.14.0/dist/driver.js.iife.js` and `.../dist/driver.css`; the licence from `https://unpkg.com/driver.js@1.14.0/LICENSE` (jsDelivr had no file at that name). The three hashes below equal the integrity values unpkg lists for the package. npm tarball: `https://registry.npmjs.org/driver.js/-/driver.js-1.14.0.tgz`, integrity `sha512-BnCFuNU8QO2rrYiDra43Ortx6D6chqMvEMF1q3fWQfsC3xNyCX4T1P1vZDTXTxGdtcXh2v5r11hxSpNLF3DJVw==`. |
+| `driver.js` | 47,077 bytes, sha256 `9ef0eb2b57694145f881c225e61c988df73c03da36f3b2b176de744c17cf1e0d` |
+| `driver.css` | 7,539 bytes, sha256 `9b47907a54c7629054ff09e5fbb7bcd139d672f69efd39df47862f337a3f9a9e` |
+| `LICENSE` | 1,067 bytes, sha256 `ec3ce3a08736fefd6a03a6d5b52b0705e6919fe06de9d7bd3fb63dcfb492d76d` |
+
+Checked before use: the licence text is the MIT licence; the code is the real library (a single IIFE, no dependencies, 47 KB); a search finds no `eval`, `new Function`,
+`document.write`, `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or dynamic `import()`, and no URL except the SVG namespace `http://www.w3.org/2000/svg`. The only
+`innerHTML` uses set the caption's title and description (so `tutorial.js` escapes every string it passes in) and fixed button labels. To update: fetch the new version into an
+empty directory, repeat those checks, replace the three files, update the table and `DRIVER_VERSION`.
+
 ## Run it
 
 ```bash
@@ -46,7 +94,7 @@ python -m app.main
 ```
 
 Then open http://127.0.0.1:8070 (host/port are set in `app/config.py`). No
-database, no `alembic upgrade head` - this app is just three static files
+database, no `alembic upgrade head` - this app is just static files
 behind one cache rule (`shared_python.pages.install_cache_headers`): `no-store`, except a file asked for with `?v=<hash>` (the address every app page uses, built by `shared_asset('theme.js')`), which the browser keeps for a year. A changed file gets a new address, so nothing is stale. It needs `shared-python` installed (`-e ../shared-python` in requirements.txt).
 
 ## Why this exists
