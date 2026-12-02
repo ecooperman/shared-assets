@@ -75,7 +75,13 @@ the tutorial simply ends. **A tutorial never crosses into another app**: a hand-
   stopped before the page sees it (the dim layer alone does not stop a key press). A step's `before` may press things itself to set the page up (open the form the step
   points into): while it runs, its own scripted clicks get through; the person's do not. A step that sits in front of a saving button is `lookOnly` (nothing in it can be pressed)
   and its `text` says what pressing it would do. `after({completed})` puts the page back (close a form, empty a box).
-- **Finished state** is in `localStorage` (`brassworks-tutorials-done`, `{id: time}`), per browser, with an in-memory fallback if storage is blocked. Not synced across devices.
+- **Finished state is the person's**, kept once on the dashboard per person and app, so it follows them to every device. The page
+  talks only to its own app's `/api/tutorials/progress` (add `tutorial_progress.install(app, "<key>")` from shared-python, next to
+  `feedback_relay`), which passes it on with the person's sign-in cookie. Opening the menu draws from the browser's copy
+  (`localStorage`, `brassworks-tutorials-done`) at once and redraws if the app knew better; finishing one POSTs it; "Reset
+  checkmarks" DELETEs this app's. The first time an app answers in a browser, that browser's older checkmarks are sent up once
+  (`brassworks-tutorials-synced`). An app without the route, or without a dashboard behind it (local development answers 503), keeps
+  them in the browser only, quietly.
 - **Driver.js is loaded the first time a tutorial starts** (not with the page), from `vendor/driver/` on this host with `?v=1.14.0`, behind `Global.withLoading`.
   Its caption box and dim layer are themed in `tutorial.css` with the shared tokens only.
 - Driver's own buttons and the Skip button get their icons through `data-btn-icon` + `Global.iconifyButtons`, like every other button.

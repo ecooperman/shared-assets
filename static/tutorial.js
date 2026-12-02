@@ -45,6 +45,8 @@
 
   const DRIVER_VERSION = "1.14.0"; // the pinned copy in vendor/driver/ (see README.md); also the cache key for it
   const STORAGE_KEY = "brassworks-tutorials-done";
+  const SYNCED_KEY = "brassworks-tutorials-synced"; // set once this browser's own checkmarks have been sent to the app
+  const PROGRESS_URL = "/api/tutorials/progress";
   const DRIVER_DIR = document.currentScript && document.currentScript.src ? new URL("vendor/driver/", document.currentScript.src).href : "/vendor/driver/";
 
   const scripts = [];
@@ -52,6 +54,8 @@
   let current = null; // the tutorial running right now
   let driverLoading = null;
   let menuOverlay = null;
+  let progressOff = false; // this app keeps no checkmarks (no route, or no dashboard behind it): the browser's copy is all there is
+  let syncing = null; // the one ask of the app per visit
 
   // --- what is finished -------------------------------------------------------
 
@@ -66,6 +70,67 @@
     return Object.assign({}, stored, memoryDone);
   }
 
+  // The checkmarks are the person's, not the browser's: the app's own /api/tutorials/progress (shared_python.tutorial_progress) passes
+  // them to the dashboard, which keeps them once per person and app, so they follow the person to every device. localStorage is a
+  // copy that draws the menu at once while the app is asked. Where the app has no such route, or no dashboard behind it (local
+  // development answers 503), the browser's copy is all there is, quietly. The first time an app answers in a browser, checkmarks that
+  // browser had from before are sent up once (SYNCED_KEY), after which the app's answer replaces the copy, so a Reset on one device is
+  // not undone by another device's old copy.
+  function writeDone(done) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(done));
+    } catch (e) {
+      /* storage blocked: memoryDone carries it for this visit */
+    }
+  }
+
+  function saveToApp(method, body) {
+    if (progressOff) return Promise.resolve(null);
+    const options = { method, headers: { Accept: "application/json" }, keepalive: true };
+    if (body) {
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
+    }
+    return fetch(PROGRESS_URL, options)
+      .then((res) => {
+        if (res.status === 404 || res.status === 405 || res.status === 503) progressOff = true; // this app keeps none: stay in the browser
+        return res.ok ? res.json() : null;
+      })
+      .then((answer) => (answer && answer.done && typeof answer.done === "object" && !Array.isArray(answer.done) ? answer.done : null))
+      .catch(() => null);
+  }
+
+  function isSynced() {
+    try {
+      return localStorage.getItem(SYNCED_KEY) === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Ask the app once per visit; resolves true when the checkmarks shown changed.
+  function syncProgress() {
+    if (!syncing) {
+      const before = JSON.stringify(readDone());
+      syncing = saveToApp("GET").then(async (theirs) => {
+        if (!theirs) return false;
+        if (!isSynced()) {
+          const browserOnly = Object.keys(readDone()).filter((id) => !theirs[id]).slice(0, 50);
+          if (browserOnly.length) theirs = (await saveToApp("POST", { done: browserOnly })) || theirs;
+          try {
+            localStorage.setItem(SYNCED_KEY, "1");
+          } catch (e) {
+            /* sent again next visit: a repeat keeps the first time */
+          }
+        }
+        memoryDone = Object.assign({}, theirs);
+        writeDone(theirs);
+        return JSON.stringify(readDone()) !== before;
+      });
+    }
+    return syncing;
+  }
+
   function markDone(id) {
     memoryDone[id] = new Date().toISOString();
     try {
@@ -75,6 +140,7 @@
     } catch (e) {
       /* the checkmark lasts until the page is closed */
     }
+    saveToApp("POST", { done: [id] });
   }
 
   function resetProgress() {
@@ -84,6 +150,7 @@
     } catch (e) {
       /* nothing stored to forget */
     }
+    return saveToApp("DELETE");
   }
 
   const isDone = (id) => Boolean(readDone()[id]);
@@ -705,6 +772,9 @@
     menuOverlay.classList.remove("hidden");
     const first = menuOverlay.querySelector(".tour-start:not(:disabled)");
     if (first) first.focus();
+    syncProgress().then((changed) => {
+      if (changed && menuPanel()) renderMenu(); // drawn from the browser's copy first, redrawn if the app knew better
+    });
   }
 
   window.Tutorials = { register, openMenu, closeMenu, run, stop: () => finish(false), isDone, resetProgress, list: () => scripts.slice() };
