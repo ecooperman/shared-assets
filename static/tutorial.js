@@ -21,6 +21,9 @@
 //           before: async () => {},             // optional: open the panel this step points into (runs before it is looked for)
 //           lookOnly: true,                     // optional: the highlighted thing can not be pressed (a button that would save)
 //           missing: "No items yet.",           // optional: why it is skipped when the target is not on the page
+//           stopIfMissing: true,                // optional: if the target is not on the page, the tutorial stops here with `missing`
+//                                               // in a caption and a Close button (not marked finished), instead of skipping on
+//                                               // through steps that all depend on this one
 //           side: "bottom",                     // optional: which side the caption sits on
 //         },
 //       ],
@@ -234,9 +237,31 @@
   // and the caption box is stopped before the page sees it. A "lookOnly" step lets nothing through at all.
   const GUARDED_EVENTS = ["click", "dblclick", "keydown", "keypress", "keyup", "input", "change"];
   const KEYS_THAT_STAY = ["Tab", "Escape", "ArrowLeft", "ArrowRight", "Shift"]; // Driver's own keyboard control, and moving focus
+  const ARROWS = { ArrowRight: 1, ArrowLeft: -1 };
+
+  // A box the person can type in, where the arrow keys move the cursor and must not change the step.
+  function isTypingBox(node) {
+    if (!(node instanceof Element)) return false;
+    if (node.isContentEditable || node.tagName === "TEXTAREA") return true;
+    return node.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(node.type);
+  }
 
   function blockOutside(event) {
     if (!current || !(event.target instanceof Node)) return;
+    // Right and left arrows are Next and Back. Driver's own arrow keys do nothing here, because each step is shown on its own with
+    // highlight() rather than as one Driver tour. Taken before the page sees them, so an arrow on a focused status box can not change it.
+    if (event.type === "keydown" && ARROWS[event.key] && !event.altKey && !event.ctrlKey && !event.metaKey && !isTypingBox(event.target)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const dir = ARROWS[event.key];
+      if (event.repeat) return;
+      if (current.stopped) {
+        if (dir > 0) finish(false); // the stopped caption's only button is Close
+      } else if (!(dir < 0 && current.index <= 0)) {
+        advance(dir);
+      }
+      return;
+    }
     if (event.target.closest && event.target.closest(".driver-popover, .driver-overlay, .driver-layer")) return;
     const step = current.script.steps[current.index];
     const allowed = current.el && !(step && step.lookOnly) && current.el.contains(event.target);
@@ -248,7 +273,7 @@
   }
 
   async function advance(dir) {
-    if (!current || current.busy) return;
+    if (!current || current.busy || current.stopped) return;
     current.busy = true;
     current.token += 1; // anything waiting on the step being left (a click listener) is now stale
     try {
@@ -276,7 +301,13 @@
         showStep(i, el);
         return;
       }
-      current.notes.push(step.missing || "Skipped a step: what it points at is not on the page right now.");
+      if (step.stopIfMissing && dir > 0) {
+        // The rest depends on this step: end here rather than skip through every later step (each would add a note, and the
+        // tutorial would then count as finished although the person saw none of it).
+        showStopped(step.missing || "This tutorial stopped: what it needs is not on the page right now.");
+        return;
+      }
+      current.notes.push(step.missing || null); // null = skipped with no reason of its own; counted, not repeated (see skipNotes)
       i += dir;
     }
     if (dir > 0) {
@@ -305,7 +336,7 @@
     let html = `<p class="tour-caption">${esc(step.text)}</p>`;
     if (step.lookOnly) html += `<p class="tour-hint">For looking only: it can not be pressed during the tutorial.</p>`;
     else if (hints[step.advanceOn]) html += `<p class="tour-hint">${hints[step.advanceOn]}</p>`;
-    for (const note of current.notes) html += `<p class="tour-skipped">${esc(note)}</p>`;
+    for (const note of skipNotes(current.notes)) html += `<p class="tour-skipped">${esc(note)}</p>`;
     current.notes = [];
 
     const buttons = i === 0 ? ["next"] : ["previous", "next"];
@@ -345,11 +376,41 @@
     }
   }
 
+  // A stopIfMissing step was not there: say why in a caption of its own, centred on the screen (the page's message bar may be scrolled
+  // out of sight), with only Close. Closing ends the tutorial without marking it finished.
+  function showStopped(reason) {
+    if (current.detach) current.detach();
+    current.detach = null;
+    current.el = null; // nothing on the page is highlighted, so nothing on it can be pressed
+    current.stopped = true;
+    current.driver.highlight({
+      popover: {
+        title: esc(current.script.title),
+        description: `<p class="tour-skipped">${esc(reason)}</p>`,
+        showButtons: ["next"],
+        nextBtnText: "Close",
+        onNextClick: () => finish(false),
+        onCloseClick: () => finish(false),
+      },
+    });
+  }
+
+  // The lines shown for the steps skipped since the last caption: each step's own reason once, and the steps with no reason of their
+  // own as one counted line, so a run of missing steps reads as one sentence instead of a stack of identical ones.
+  function skipNotes(notes) {
+    const own = [...new Set(notes.filter(Boolean))];
+    const plain = notes.filter((note) => !note).length;
+    if (plain === 1) own.push("Skipped a step: what it points at is not on the page right now.");
+    else if (plain > 1) own.push(`Skipped ${plain} steps: what they point at is not on the page right now.`);
+    return own;
+  }
+
   // Driver's own buttons get their icons like every other button (data-btn-icon, then Global.iconifyButtons), and a plain Skip is added.
   function decoratePopover(popover) {
-    if (popover.nextButton) popover.nextButton.dataset.btnIcon = /^done$/i.test(popover.nextButton.textContent.trim()) ? "check" : "arrow-right";
+    const label = popover.nextButton ? popover.nextButton.textContent.trim() : "";
+    if (popover.nextButton) popover.nextButton.dataset.btnIcon = /^done$/i.test(label) ? "check" : /^close$/i.test(label) ? "x" : "arrow-right";
     if (popover.previousButton) popover.previousButton.dataset.btnIcon = "arrow-left";
-    if (popover.footerButtons && !popover.footerButtons.querySelector(".tour-skip")) {
+    if (popover.footerButtons && !(current && current.stopped) && !popover.footerButtons.querySelector(".tour-skip")) {
       const skip = document.createElement("button");
       skip.type = "button";
       skip.className = "driver-popover-footer-btn tour-skip";

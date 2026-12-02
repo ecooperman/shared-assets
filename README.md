@@ -52,12 +52,16 @@ reference. `window.Tutorials`:
 | `Tutorials.stop()` / `closeMenu()` / `isDone(id)` / `resetProgress()` / `list()` | As named. |
 
 A script: `{id, title, summary, series?, position?, needs?: {label, check}, before?, after?, steps: [...]}`. A step:
-`{target, text, advanceOn?: "click"|"input"|"next", title?, before?, lookOnly?, missing?, side?}`. The header comment of `tutorial.js` explains each field.
+`{target, text, advanceOn?: "click"|"input"|"next", title?, before?, lookOnly?, missing?, stopIfMissing?, side?}`. The header comment of `tutorial.js` explains each field.
 
 - **Selectors are `data-tour` attributes** (`target: '[data-tour="add-item"]'`), never styling classes, so a restyle does not break a tutorial. Each app should have
   a test that every target exists in its page (Sales' `tests/test_tutorials.py` is the pattern).
-- **A step whose target is not on the page (or not visible) is skipped**, and the next caption starts with a one-line reason (the step's `missing`, or a default). Next, Back and
-  Skip are always there; Escape and the arrow keys work.
+- **A step whose target is not on the page (or not visible) is skipped**, and the next caption says why: each skipped step's own `missing` once, and the steps with no
+  `missing` as one counted line ("Skipped 3 steps: ..."). When the steps after one all depend on it (the people under an item, when nobody has asked yet), give that step
+  `stopIfMissing: true`: if its target is missing the tutorial stops there with its `missing` in a caption of its own (centred, only a Close button, since the page's
+  message bar may be scrolled out of sight), and it is NOT marked finished.
+- Next, Back and Skip are always there. Escape ends the tutorial; the right and left arrow keys are Next and Back (except while typing in a box, where they move the
+  cursor). `tutorial.js` handles the arrows itself: Driver's own arrow keys do nothing, because each step is shown with `highlight()` rather than as one Driver tour.
 - **A tutorial never saves anything.** While one runs, form submits are stopped, and a click, key press or change on anything but the highlighted thing and the caption box is
   stopped before the page sees it (the dim layer alone does not stop a key press). A step that sits in front of a saving button is `lookOnly` (nothing in it can be pressed)
   and its `text` says what pressing it would do. `after({completed})` puts the page back (close a form, empty a box).
