@@ -40,7 +40,8 @@ theme.js also wires two **global, automatic** behaviors that need no per-app set
 ## Tutorials (opt-in; built as a proof of concept on Sales, 2026-12-01)
 
 A page adds the layer with two tags, after `theme.js`/`icons.js`: `tutorial.css` in `<head>` and `tutorial.js` at the end (`{{ shared_asset('tutorial.css') }}`
-/ `{{ shared_asset('tutorial.js') }}`). Nothing else changes for the page. The app then registers its scripts, as plain data, and puts a
+/ `{{ shared_asset('tutorial.js') }}`). Nothing else changes for the page. Put both, and the app's own scripts file, on **every page** of the app, so a tutorial
+can carry on wherever it goes and the menu opens anywhere. The app then registers its scripts, as plain data, and puts a
 "Tutorials" entry in its nav (`{ icon: "help", label: "Tutorials", onclick: () => Tutorials.openMenu() }`). Sales' `static/tutorials.js` is the
 reference. `window.Tutorials`:
 
@@ -51,8 +52,16 @@ reference. `window.Tutorials`:
 | `Tutorials.run(id)` | Starts one (what a row's Start does). Resolves `false` if it was refused (locked, needs something) or could not load. |
 | `Tutorials.stop()` / `closeMenu()` / `isDone(id)` / `resetProgress()` / `list()` | As named. |
 
-A script: `{id, title, summary, series?, position?, needs?: {label, check}, before?, after?, steps: [...]}`. A step:
-`{target, text, advanceOn?: "click"|"input"|"next", title?, before?, lookOnly?, missing?, stopIfMissing?, side?}`. The header comment of `tutorial.js` explains each field.
+A script: `{id, title, summary, page?, series?, position?, needs?: {label, check}, before?, after?, steps: [...]}`. A step:
+`{page?, target, text, advanceOn?: "click"|"input"|"next", title?, before?, lookOnly?, missing?, stopIfMissing?, side?}`. The header comment of `tutorial.js` explains each field.
+
+**Across pages (within one app).** A script's `page` is where step 1 is (`"/"`); a step's `page` moves the tutorial to that path, for that step and the ones after it
+(write it before `target`). When the next step is on another page, the runner notes "tutorial, step" in this tab's `sessionStorage` (`brassworks-tutorial-resume`, kept
+for a minute) and goes there, or lets the person's click on a highlighted menu link take them; the next page picks it up once its scripts have registered, and gives its
+content up to 3 seconds to load before calling a step missing. Back works across pages too. Started from a page it does not begin on, a tutorial goes to its first
+page and starts there (its `needs` are checked there, not on the menu's page). If the person leaves some other way (the address bar, the browser's back button),
+the tutorial simply ends. **A tutorial never crosses into another app**: a hand-off is a separate tutorial in that app, linked as `https://<app>/?tutorial=<id>`.
+`?tutorial=<id>` on any page starts that tutorial and `?tutorials=1` opens the menu; both are taken off the address first.
 
 - **Selectors are `data-tour` attributes** (`target: '[data-tour="add-item"]'`), never styling classes, so a restyle does not break a tutorial. Each app should have
   a test that every target exists in its page (Sales' `tests/test_tutorials.py` is the pattern).
@@ -63,7 +72,8 @@ A script: `{id, title, summary, series?, position?, needs?: {label, check}, befo
 - Next, Back and Skip are always there. Escape ends the tutorial; the right and left arrow keys are Next and Back (except while typing in a box, where they move the
   cursor). `tutorial.js` handles the arrows itself: Driver's own arrow keys do nothing, because each step is shown with `highlight()` rather than as one Driver tour.
 - **A tutorial never saves anything.** While one runs, form submits are stopped, and a click, key press or change on anything but the highlighted thing and the caption box is
-  stopped before the page sees it (the dim layer alone does not stop a key press). A step that sits in front of a saving button is `lookOnly` (nothing in it can be pressed)
+  stopped before the page sees it (the dim layer alone does not stop a key press). A step's `before` may press things itself to set the page up (open the form the step
+  points into): while it runs, its own scripted clicks get through; the person's do not. A step that sits in front of a saving button is `lookOnly` (nothing in it can be pressed)
   and its `text` says what pressing it would do. `after({completed})` puts the page back (close a form, empty a box).
 - **Finished state** is in `localStorage` (`brassworks-tutorials-done`, `{id: time}`), per browser, with an in-memory fallback if storage is blocked. Not synced across devices.
 - **Driver.js is loaded the first time a tutorial starts** (not with the page), from `vendor/driver/` on this host with `?v=1.14.0`, behind `Global.withLoading`.
